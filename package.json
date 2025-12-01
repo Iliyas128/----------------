@@ -1,0 +1,17 @@
+{
+  "name": "attendance-ledger",
+  "version": "1.0.0",
+  "description": "Одностраничный табель посещаемости сотрудников на TypeScript и SCSS без фреймворков.",
+  "scripts": {
+    "build": "npm run build:ts && npm run build:scss",
+    "build:ts": "tsc",
+    "build:scss": "sass styles/main.scss dist/main.css",
+    "clean": "rimraf dist && mkdir dist"
+  },
+  "devDependencies": {
+    "sass": "^1.79.0",
+    "typescript": "^5.6.3",
+    "rimraf": "^5.0.5"
+  }
+}
+
