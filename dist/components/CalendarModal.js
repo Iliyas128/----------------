@@ -23,7 +23,9 @@ export class CalendarModal {
     }
     open(payload) {
         this.titleEl.textContent = `${payload.day} ${payload.monthLabel}`;
-        this.descriptionEl.textContent = `${payload.employeeName}: статус «${payload.status}». Содержимое будет добавлено позже.`;
+        const arrival = payload.arrival ?? "—";
+        const departure = payload.departure ?? "—";
+        this.descriptionEl.textContent = `${payload.employeeName}: статус «${payload.status}». Прибытие: ${arrival}, уход: ${departure}.`;
         this.wrapper.classList.add("calendar-modal--visible");
     }
     close() {

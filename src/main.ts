@@ -5,9 +5,6 @@ import {
   getMonthOptions,
   parseMonthKey
 } from "./utils/calendar.js";
-import { EmployeeList } from "./components/EmployeeList.js";
-import { WorkScheduleColumn } from "./components/WorkScheduleColumn.js";
-import { MonthlySummaryColumn } from "./components/MonthlySummaryColumn.js";
 import { CalendarHeader } from "./components/CalendarHeader.js";
 import { CalendarGrid } from "./components/CalendarGrid.js";
 import { CalendarModal } from "./components/CalendarModal.js";
@@ -15,14 +12,13 @@ import { StatusLegend } from "./components/StatusLegend.js";
 import { AddEmployeeModal } from "./components/AddEmployeeModal.js";
 import type {
   AttendanceMonth,
-  DayStatus,
+  DayEntry,
   Employee,
   MonthOption,
   NewEmployeePayload
 } from "./types";
 
 interface AttendanceState {
-  selectedEmployeeId: string;
   selectedMonthKey: string;
   selectedCompany: string;
 }
@@ -33,30 +29,20 @@ class AttendanceApp {
   private readonly state: AttendanceState;
   private employees: Employee[] = [...seedEmployees];
 
-  private readonly employeeList = new EmployeeList();
-  private readonly workSchedule = new WorkScheduleColumn();
-  private readonly monthlySummary = new MonthlySummaryColumn();
   private readonly calendarHeader = new CalendarHeader();
   private readonly calendarGrid = new CalendarGrid();
   private readonly modal = new CalendarModal();
   private readonly statusLegend = new StatusLegend();
   private readonly addEmployeeModal = new AddEmployeeModal();
 
-  private employeeColumn?: HTMLElement;
-  private scheduleColumn?: HTMLElement;
-  private summaryColumn?: HTMLElement;
-  private calendarHeaderContainer?: HTMLElement;
-  private calendarGridContainer?: HTMLElement;
-  private calendarContext?: HTMLElement;
+  private boardContainer?: HTMLElement;
   private monthSelect?: HTMLSelectElement;
   private companySelect?: HTMLSelectElement;
 
   constructor(rootId: string) {
     this.root = document.getElementById(rootId);
-    const defaultEmployeeId = this.employees[0]?.id ?? "";
     const defaultMonthKey = this.monthOptions[0]?.key ?? "";
     this.state = {
-      selectedEmployeeId: defaultEmployeeId,
       selectedMonthKey: defaultMonthKey,
       selectedCompany: "all"
     };
@@ -136,38 +122,9 @@ class AttendanceApp {
   }
 
   private renderBody(): HTMLElement {
-    const table = document.createElement("div");
-    table.className = "attendance-table";
-
-    this.employeeColumn = document.createElement("div");
-    this.employeeColumn.className =
-      "attendance-table__column attendance-table__column--employees";
-
-    this.scheduleColumn = document.createElement("div");
-    this.scheduleColumn.className =
-      "attendance-table__column attendance-table__column--schedule";
-
-    this.summaryColumn = document.createElement("div");
-    this.summaryColumn.className =
-      "attendance-table__column attendance-table__column--summary";
-
-    const scrollable = document.createElement("div");
-    scrollable.className = "attendance-table__scrollable";
-
-    this.calendarHeaderContainer = document.createElement("div");
-    this.calendarGridContainer = document.createElement("div");
-    this.calendarContext = document.createElement("div");
-    this.calendarContext.className = "calendar-context";
-
-    scrollable.append(this.calendarContext, this.calendarHeaderContainer, this.calendarGridContainer);
-    table.append(
-      this.employeeColumn,
-      this.scheduleColumn,
-      this.summaryColumn,
-      scrollable
-    );
-
-    return table;
+    this.boardContainer = document.createElement("div");
+    this.boardContainer.className = "attendance-board";
+    return this.boardContainer;
   }
 
   private populateMonthOptions(): void {
@@ -206,137 +163,146 @@ class AttendanceApp {
   }
 
   private updateView(): void {
-    this.ensureSelectedEmployeeVisible();
-    this.renderEmployeeList();
-    this.renderScheduleColumn();
-    this.renderSummaryColumn();
-    this.renderCalendarSection();
+    this.populateMonthOptions();
+    this.populateCompanyOptions();
+    this.renderBoard();
   }
 
-  private renderEmployeeList(): void {
-    if (!this.employeeColumn) {
+  private renderBoard(): void {
+    const board = this.boardContainer;
+    if (!board) {
       return;
     }
-
-    const visibleEmployees = this.getFilteredEmployees();
-    const list = this.employeeList.render({
-      employees: visibleEmployees,
-      selectedEmployeeId: this.state.selectedEmployeeId,
-      onSelect: (id) => this.handleEmployeeChange(id)
-    });
-
-    this.employeeColumn.replaceChildren(list);
-  }
-
-  private renderScheduleColumn(): void {
-    if (!this.scheduleColumn) {
-      return;
-    }
-
-    const employee = this.getSelectedEmployee();
-    if (!employee) {
-      this.scheduleColumn.textContent = "Нет данных по сотруднику";
-      return;
-    }
-
-    const card = this.workSchedule.render({
-      employeeName: employee.name,
-      schedule: employee.schedule
-    });
-
-    this.scheduleColumn.replaceChildren(card);
-  }
-
-  private renderSummaryColumn(): void {
-    if (!this.summaryColumn) {
-      return;
-    }
-
-    const employee = this.getSelectedEmployee();
-    const summary = employee?.monthlySummaries[this.state.selectedMonthKey];
-    const summaryView = this.monthlySummary.render({ summary });
-    this.summaryColumn.replaceChildren(summaryView);
-  }
-
-  private renderCalendarSection(): void {
-    if (
-      !this.calendarHeaderContainer ||
-      !this.calendarGridContainer ||
-      !this.calendarContext
-    ) {
-      return;
-    }
-
-    const employee = this.getSelectedEmployee();
-    const attendanceRecord = employee
-      ? findAttendanceByKey(employee.attendance, this.state.selectedMonthKey)
-      : undefined;
 
     const monthMetadata = this.monthOptions.find(
       (option) => option.key === this.state.selectedMonthKey
     );
 
+    board.innerHTML = "";
+
     if (!monthMetadata) {
-      this.setCalendarPlaceholder("Нет данных для выбранного месяца.");
+      const placeholder = document.createElement("p");
+      placeholder.className = "calendar-placeholder";
+      placeholder.textContent = "Нет данных для выбранного месяца.";
+      board.appendChild(placeholder);
       return;
     }
 
-    const recordToRender =
-      attendanceRecord ?? this.buildFallbackAttendance(employee, monthMetadata);
+    const headerRow = this.createBoardHeader(monthMetadata);
+    board.appendChild(headerRow);
 
-    if (!recordToRender) {
-      this.setCalendarPlaceholder("Нет данных для выбранного месяца.");
+    const employees = this.getFilteredEmployees();
+    if (employees.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "calendar-placeholder";
+      empty.textContent = "Нет сотрудников для отображения.";
+      board.appendChild(empty);
       return;
     }
 
-    const header = this.calendarHeader.render({
-      monthLabel: recordToRender.label,
-      daysInMonth: recordToRender.daysInMonth
+    employees.forEach((employee) => {
+      const attendanceRecord =
+        findAttendanceByKey(employee.attendance, this.state.selectedMonthKey) ??
+        this.buildFallbackAttendance(employee, monthMetadata);
+
+      if (!attendanceRecord) {
+        return;
+      }
+
+      const row = this.createEmployeeRow(employee, attendanceRecord, monthMetadata.key);
+      board.appendChild(row);
     });
+  }
+
+  private createBoardHeader(monthMetadata: MonthOption): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "attendance-board__row attendance-board__row--header";
+
+    row.appendChild(this.createHeaderCell("ФИО / Компания", "employee"));
+    row.appendChild(this.createHeaderCell("Режим работы", "schedule"));
+    row.appendChild(this.createHeaderCell("Итоги (от/оп/пр)", "summary"));
+
+    const calendarHeaderWrapper = document.createElement("div");
+    calendarHeaderWrapper.className = "attendance-board__calendar";
+    const calendarHeader = this.calendarHeader.render({
+      monthLabel: monthMetadata.label,
+      daysInMonth: monthMetadata.daysInMonth
+    });
+    calendarHeaderWrapper.appendChild(calendarHeader);
+    row.appendChild(calendarHeaderWrapper);
+
+    return row;
+  }
+
+  private createHeaderCell(label: string, modifier: string): HTMLElement {
+    const cell = document.createElement("div");
+    cell.className = `attendance-board__cell attendance-board__cell--${modifier}`;
+    cell.textContent = label;
+    return cell;
+  }
+
+  private createEmployeeRow(
+    employee: Employee,
+    attendance: AttendanceMonth,
+    monthKey: string
+  ): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "attendance-board__row";
+
+    row.appendChild(this.createEmployeeInfoCell(employee));
+    row.appendChild(this.createScheduleCell(employee));
+    row.appendChild(this.createSummaryCell(employee, monthKey));
+
+    const calendarWrapper = document.createElement("div");
+    calendarWrapper.className = "attendance-board__calendar";
     const grid = this.calendarGrid.render({
-      daysInMonth: recordToRender.daysInMonth,
-      statuses: recordToRender.dayStatuses,
-      onCellClick: (day, status) => this.handleCellClick(day, status)
+      daysInMonth: attendance.daysInMonth,
+      entries: attendance.dayStatuses,
+      onCellClick: (day, entry) => this.handleCellClick(employee, attendance, day, entry)
     });
+    calendarWrapper.appendChild(grid);
+    row.appendChild(calendarWrapper);
 
-    this.calendarContext.textContent = employee
-      ? `${employee.name} • ${employee.company} • режим ${employee.schedule}`
-      : "Выберите сотрудника";
-
-    this.calendarHeaderContainer.replaceChildren(header);
-    this.calendarGridContainer.replaceChildren(grid);
+    return row;
   }
 
-  private setCalendarPlaceholder(message: string): void {
-    if (
-      !this.calendarHeaderContainer ||
-      !this.calendarGridContainer ||
-      !this.calendarContext
-    ) {
-      return;
-    }
+  private createEmployeeInfoCell(employee: Employee): HTMLElement {
+    const cell = document.createElement("div");
+    cell.className = "attendance-board__cell attendance-board__cell--employee";
 
-    const placeholder = document.createElement("p");
-    placeholder.className = "calendar-placeholder";
-    placeholder.textContent = message;
+    const name = document.createElement("div");
+    name.className = "attendance-board__name";
+    name.textContent = employee.name;
 
-    this.calendarHeaderContainer.replaceChildren(placeholder);
-    this.calendarGridContainer.replaceChildren();
-    this.calendarContext.textContent = "";
+    const company = document.createElement("div");
+    company.className = "attendance-board__company";
+    company.textContent = employee.company;
+
+    cell.append(name, company);
+    return cell;
   }
 
-  private handleEmployeeChange(employeeId: string): void {
-    this.state.selectedEmployeeId = employeeId;
-    this.updateView();
+  private createScheduleCell(employee: Employee): HTMLElement {
+    const cell = document.createElement("div");
+    cell.className = "attendance-board__cell attendance-board__cell--schedule";
+    cell.textContent = employee.schedule || "—";
+    return cell;
+  }
+
+  private createSummaryCell(employee: Employee, monthKey: string): HTMLElement {
+    const cell = document.createElement("div");
+    cell.className = "attendance-board__cell attendance-board__cell--summary";
+    const summary = employee.monthlySummaries[monthKey];
+    const worked = summary?.workedDays ?? 0;
+    const late = summary?.lateArrivals ?? 0;
+    const absences = summary?.absences ?? 0;
+    cell.textContent = `${worked}/${late}/${absences}`;
+    return cell;
   }
 
   private handleCompanyChange(company: string): void {
     this.state.selectedCompany = company;
-    this.ensureSelectedEmployeeVisible();
-    this.renderEmployeeList();
-    this.renderScheduleColumn();
-    this.renderSummaryColumn();
-    this.renderCalendarSection();
+    this.updateView();
   }
 
   private handleMonthChange(monthKey: string): void {
@@ -344,31 +310,20 @@ class AttendanceApp {
     this.updateView();
   }
 
-  private handleCellClick(day: number, status: DayStatus): void {
-    const employee = this.getSelectedEmployee();
-    const attendanceRecord = this.getSelectedAttendance();
-    if (!employee || !attendanceRecord) {
-      return;
-    }
-
+  private handleCellClick(
+    employee: Employee,
+    attendanceRecord: AttendanceMonth,
+    day: number,
+    entry: DayEntry
+  ): void {
     this.modal.open({
       employeeName: employee.name,
       day,
       monthLabel: attendanceRecord.label,
-      status
+      status: entry.status,
+      arrival: entry.arrival,
+      departure: entry.departure
     });
-  }
-
-  private getSelectedEmployee(): Employee | undefined {
-    return this.employees.find((emp) => emp.id === this.state.selectedEmployeeId);
-  }
-
-  private getSelectedAttendance(): AttendanceMonth | undefined {
-    const employee = this.getSelectedEmployee();
-    if (!employee) {
-      return undefined;
-    }
-    return findAttendanceByKey(employee.attendance, this.state.selectedMonthKey);
   }
 
   private getCompanyOptions(): string[] {
@@ -384,25 +339,10 @@ class AttendanceApp {
     return this.employees.filter((emp) => emp.company === this.state.selectedCompany);
   }
 
-  private ensureSelectedEmployeeVisible(): void {
-    const visibleEmployees = this.getFilteredEmployees();
-    if (visibleEmployees.length === 0) {
-      this.state.selectedEmployeeId = "";
-      return;
-    }
-    const exists = visibleEmployees.some((emp) => emp.id === this.state.selectedEmployeeId);
-    if (!exists) {
-      this.state.selectedEmployeeId = visibleEmployees[0].id;
-    }
-  }
-
   private buildFallbackAttendance(
-    employee: Employee | undefined,
+    employee: Employee,
     monthMetadata: MonthOption
   ): AttendanceMonth | undefined {
-    if (!employee) {
-      return undefined;
-    }
     const { year, monthIndex } = parseMonthKey(monthMetadata.key);
     return buildAttendanceMonth(year, monthIndex, {}, employee.schedule);
   }
@@ -426,7 +366,6 @@ class AttendanceApp {
 
     this.employees.push(newEmployee);
     this.state.selectedCompany = payload.company;
-    this.state.selectedEmployeeId = newEmployee.id;
     this.populateCompanyOptions();
     if (this.companySelect) {
       this.companySelect.value = payload.company;

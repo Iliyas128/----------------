@@ -1,6 +1,13 @@
 import { getInitials } from "../utils/string.js";
+const formatSummary = (employee, monthKey) => {
+    const summary = employee.monthlySummaries[monthKey];
+    const worked = summary?.workedDays ?? 0;
+    const late = summary?.lateArrivals ?? 0;
+    const absences = summary?.absences ?? 0;
+    return `${worked}/${late}/${absences}`;
+};
 export class EmployeeList {
-    render({ employees, selectedEmployeeId, onSelect }) {
+    render({ employees, selectedEmployeeId, selectedMonthKey, onSelect }) {
         const wrapper = document.createElement("div");
         wrapper.className = "employee-list";
         const title = document.createElement("h3");
@@ -37,7 +44,16 @@ export class EmployeeList {
             const company = document.createElement("span");
             company.className = "employee-list__company";
             company.textContent = employee.company;
-            details.append(name, company);
+            const meta = document.createElement("div");
+            meta.className = "employee-list__meta";
+            const schedule = document.createElement("span");
+            schedule.className = "employee-list__schedule";
+            schedule.textContent = `Режим: ${employee.schedule || "—"}`;
+            const summary = document.createElement("span");
+            summary.className = "employee-list__summary";
+            summary.textContent = `Итоги: ${formatSummary(employee, selectedMonthKey)}`;
+            meta.append(schedule, summary);
+            details.append(name, company, meta);
             button.append(avatar, details);
             list.appendChild(button);
         });

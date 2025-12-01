@@ -1,4 +1,4 @@
-import type { AttendanceMonth, DayStatus, Employee, MonthOption } from "../types";
+import type { AttendanceMonth, DayEntry, DayStatus, Employee, MonthOption } from "../types";
 
 const monthNameMap: Record<number, string> = {
   0: "Январь",
@@ -91,16 +91,37 @@ const parseSchedulePattern = (
   return { workDays, restDays };
 };
 
+type DayEntryOverride = {
+  status?: DayStatus;
+  arrival?: string;
+  departure?: string;
+};
+
+const createEntry = (status: DayStatus): DayEntry => {
+  if (status === "✓") {
+    return { status, arrival: "09:00", departure: "18:00" };
+  }
+  return { status };
+};
+
+const applyOverride = (entry: DayEntry, override: DayEntryOverride): DayEntry => {
+  return {
+    status: override.status ?? entry.status,
+    arrival: override.arrival ?? entry.arrival,
+    departure: override.departure ?? entry.departure
+  };
+};
+
 const buildWeekendBaseline = (
   year: number,
   monthIndex: number,
   daysInMonth: number
-): Record<number, DayStatus> => {
-  const statuses: Record<number, DayStatus> = {};
+): Record<number, DayEntry> => {
+  const statuses: Record<number, DayEntry> = {};
   for (let day = 1; day <= daysInMonth; day += 1) {
     const weekday = new Date(year, monthIndex, day).getDay();
     const isWeekend = weekday === 0 || weekday === 6;
-    statuses[day] = isWeekend ? "В" : "✓";
+    statuses[day] = createEntry(isWeekend ? "В" : "✓");
   }
   return statuses;
 };
@@ -109,8 +130,8 @@ const buildPatternBaseline = (
   daysInMonth: number,
   workDays: number,
   restDays: number
-): Record<number, DayStatus> => {
-  const statuses: Record<number, DayStatus> = {};
+): Record<number, DayEntry> => {
+  const statuses: Record<number, DayEntry> = {};
   const cycle: DayStatus[] = [];
 
   for (let i = 0; i < workDays; i += 1) {
@@ -126,7 +147,7 @@ const buildPatternBaseline = (
 
   for (let day = 1; day <= daysInMonth; day += 1) {
     const index = (day - 1) % cycle.length;
-    statuses[day] = cycle[index];
+    statuses[day] = createEntry(cycle[index]);
   }
 
   return statuses;
@@ -135,7 +156,7 @@ const buildPatternBaseline = (
 export const buildAttendanceMonth = (
   year: number,
   monthIndex: number,
-  overrides: Record<number, DayStatus> = {},
+  overrides: Record<number, DayEntryOverride> = {},
   schedulePattern?: string
 ): AttendanceMonth => {
   const daysInMonth = getDaysInMonth(year, monthIndex);
@@ -146,10 +167,11 @@ export const buildAttendanceMonth = (
     ? buildPatternBaseline(daysInMonth, parsedPattern.workDays, parsedPattern.restDays)
     : buildWeekendBaseline(year, monthIndex, daysInMonth);
 
-  Object.entries(overrides).forEach(([day, status]) => {
+  Object.entries(overrides).forEach(([day, override]) => {
     const parsedDay = Number(day);
     if (parsedDay > 0 && parsedDay <= daysInMonth) {
-      baseline[parsedDay] = status;
+      const target = baseline[parsedDay] ?? createEntry(override.status ?? "✓");
+      baseline[parsedDay] = applyOverride(target, override);
     }
   });
 

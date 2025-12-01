@@ -3,13 +3,13 @@ export class CalendarGrid {
     constructor() {
         this.cellFactory = new CalendarCell();
     }
-    render({ daysInMonth, statuses, onCellClick }) {
+    render({ daysInMonth, entries, onCellClick }) {
         const grid = document.createElement("div");
         grid.className = "calendar-grid";
         grid.style.gridTemplateColumns = `repeat(${daysInMonth}, minmax(48px, 1fr))`;
         for (let day = 1; day <= daysInMonth; day += 1) {
-            const status = statuses[day] ?? "✓";
-            const cell = this.cellFactory.create(day, status, onCellClick);
+            const entry = entries[day] ?? { status: "✓", arrival: "09:00", departure: "18:00" };
+            const cell = this.cellFactory.create(day, entry, onCellClick);
             grid.appendChild(cell);
         }
         return grid;

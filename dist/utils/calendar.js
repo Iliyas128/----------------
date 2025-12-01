@@ -72,12 +72,25 @@ const parseSchedulePattern = (schedule) => {
     }
     return { workDays, restDays };
 };
+const createEntry = (status) => {
+    if (status === "✓") {
+        return { status, arrival: "09:00", departure: "18:00" };
+    }
+    return { status };
+};
+const applyOverride = (entry, override) => {
+    return {
+        status: override.status ?? entry.status,
+        arrival: override.arrival ?? entry.arrival,
+        departure: override.departure ?? entry.departure
+    };
+};
 const buildWeekendBaseline = (year, monthIndex, daysInMonth) => {
     const statuses = {};
     for (let day = 1; day <= daysInMonth; day += 1) {
         const weekday = new Date(year, monthIndex, day).getDay();
         const isWeekend = weekday === 0 || weekday === 6;
-        statuses[day] = isWeekend ? "В" : "✓";
+        statuses[day] = createEntry(isWeekend ? "В" : "✓");
     }
     return statuses;
 };
@@ -95,7 +108,7 @@ const buildPatternBaseline = (daysInMonth, workDays, restDays) => {
     }
     for (let day = 1; day <= daysInMonth; day += 1) {
         const index = (day - 1) % cycle.length;
-        statuses[day] = cycle[index];
+        statuses[day] = createEntry(cycle[index]);
     }
     return statuses;
 };
@@ -106,10 +119,11 @@ export const buildAttendanceMonth = (year, monthIndex, overrides = {}, scheduleP
     const baseline = parsedPattern
         ? buildPatternBaseline(daysInMonth, parsedPattern.workDays, parsedPattern.restDays)
         : buildWeekendBaseline(year, monthIndex, daysInMonth);
-    Object.entries(overrides).forEach(([day, status]) => {
+    Object.entries(overrides).forEach(([day, override]) => {
         const parsedDay = Number(day);
         if (parsedDay > 0 && parsedDay <= daysInMonth) {
-            baseline[parsedDay] = status;
+            const target = baseline[parsedDay] ?? createEntry(override.status ?? "✓");
+            baseline[parsedDay] = applyOverride(target, override);
         }
     });
     return {

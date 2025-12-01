@@ -1,5 +1,11 @@
 export type DayStatus = "✓" | "О" | "Б" | "П" | "В" | string;
 
+export interface DayEntry {
+  status: DayStatus;
+  arrival?: string;
+  departure?: string;
+}
+
 export interface MonthlySummary {
   workedDays: number;
   lateArrivals: number;
@@ -10,7 +16,7 @@ export interface AttendanceMonth {
   key: string; // YYYY-MM
   label: string;
   daysInMonth: number;
-  dayStatuses: Record<number, DayStatus>;
+  dayStatuses: Record<number, DayEntry>;
 }
 
 export interface Employee {
@@ -33,6 +39,8 @@ export interface ModalPayload {
   day: number;
   monthLabel: string;
   status: DayStatus;
+  arrival?: string;
+  departure?: string;
 }
 
 export interface StatusLegendEntry {
